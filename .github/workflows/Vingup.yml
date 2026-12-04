@@ -7,9 +7,6 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   android-build:
     name: Build & Verify Android App
@@ -43,7 +40,7 @@ jobs:
           echo "Detected Android project root at: $PROJECT_DIR"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -53,30 +50,36 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Configure Firebase google-services.json
         working-directory: ${{ steps.locate.outputs.project_dir }}
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          APP_ID=$(grep -E "applicationId\s*=" app/build.gradle.kts | sed -E 's/.*applicationId\s*=\s*"([^"]+)".*/\1/' | head -n 1)
+          APP_ID=${APP_ID:-"com.vingupchat.social"}
+          echo "Detected applicationId: $APP_ID"
+
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "Writing google-services.json from GitHub Secret..."
             echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ ! -f "app/google-services.json" ]; then
-            echo "Generating CI mock google-services.json for com.vingupchat.social.app..."
-            cat << 'EOF' > app/google-services.json
+            echo "Generating CI mock google-services.json for $APP_ID..."
+            cat << EOF > app/google-services.json
           {
             "project_info": {
               "project_number": "123456789000",
               "project_id": "vingupchat-ci-mock",
-              "storage_bucket": "://appspot.com"
+              "storage_bucket": "vingupchat-ci-mock.appspot.com"
             },
             "client": [
               {
                 "client_info": {
                   "mobilesdk_app_id": "1:123456789000:android:0000000000000000",
                   "android_client_info": {
-                    "package_name": "com.vingupchat.social.app"
+                    "package_name": "$APP_ID"
                   }
                 },
                 "api_key": [
@@ -136,4 +139,5 @@ jobs:
           test -f "$MIGRATIONS_DIR/039_vingupchat_groups.sql"
           test -f "$MIGRATIONS_DIR/040_vingupchat_group_calls.sql"
           test -f "$MIGRATIONS_DIR/041_vingupchat_post_friends_visibility.sql"
+          echo "All required Supabase migrations verified."
           
